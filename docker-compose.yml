@@ -1,0 +1,56 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: deepseek-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-deepseek123}
+      MYSQL_DATABASE: deepseek_chat
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-deepseek123}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - deepseek-net
+
+  backend:
+    build: ./backend
+    container_name: deepseek-backend
+    environment:
+      DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-deepseek123}@mysql:3306/deepseek_chat?charset=utf8mb4
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      TAVILY_API_KEY: ${TAVILY_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGINS: http://localhost:3000
+      MAX_CONTEXT_MESSAGES: 20
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - deepseek-net
+
+  frontend:
+    build: ./frontend
+    container_name: deepseek-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - deepseek-net
+
+volumes:
+  mysql_data:
+
+networks:
+  deepseek-net:
+    driver: bridge
